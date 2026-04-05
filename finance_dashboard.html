@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Zayn Finance Dashboard Pro</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+    <style>
+        :root {
+            --primary: #6C5CE7; --income: #00B894; --expense: #D63031;
+            --dark: #1A1A2E; --bg: #F8F9FA; --border: #DFE6E9;
+        }
+        *{box-sizing:border-box;margin:0;padding:0}
+        body{font-family:'Segoe UI',Arial,sans-serif;background:var(--bg);color:#2D3436;min-height:100vh;padding-bottom: 40px;}
+        .app{max-width:1100px;margin:0 auto;padding:1.5rem}
+        
+        /* Header & Actions */
+        .top-bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem;flex-wrap:wrap;gap:15px}
+        .top-bar h1{font-size:24px;font-weight:700;color:var(--dark)}
+        .actions{display:flex;gap:10px}
+        .btn-export{padding:8px 16px;background:#fff;border:1px solid var(--border);border-radius:8px;font-size:13px;cursor:pointer;font-weight:600;transition:0.2s}
+        .btn-export:hover{background:var(--border)}
+
+        /* KPI Cards */
+        .kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin-bottom:1.5rem}
+        .kpi{background:#fff;border-radius:16px;padding:1.5rem;border:1px solid var(--border);box-shadow: 0 2px 4px rgba(0,0,0,0.02)}
+        .kpi-label{font-size:12px;color:#636E72;margin-bottom:8px;text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+        .kpi-value{font-size:26px;font-weight:700}
+        .kv-income{color:var(--income)} .kv-expense{color:var(--expense)} .kv-balance{color:var(--primary)}
+
+        /* Cards Layout */
+        .section-grid{display:grid;grid-template-columns: 1.5fr 1fr;gap:1.5rem;margin-bottom:1.5rem}
+        .card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:1.5rem;box-shadow: 0 2px 4px rgba(0,0,0,0.02)}
+        .card-title{font-size:14px;font-weight:700;color:var(--dark);margin-bottom:1.25rem;text-transform:uppercase;display:flex;justify-content:space-between}
+
+        /* Table Styling */
+        .table-wrap{overflow-x:auto}
+        table.txn{width:100%;border-collapse:collapse;font-size:14px}
+        table.txn th{text-align:left;color:#B2BEC3;padding:12px 8px;border-bottom:2px solid var(--bg);font-size:11px;text-transform:uppercase}
+        table.txn td{padding:12px 8px;border-bottom:1px solid var(--bg)}
+        .badge{padding:4px 12px;border-radius:20px;font-size:11px;font-weight:700}
+        .badge-income{background:#EAF3DE;color:#3B6D11} .badge-expense{background:#FAECE7;color:#993C1D}
+
+        /* Form */
+        .add-form{display:grid;grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:10px;margin-top:1.5rem;background:var(--bg);padding:15px;border-radius:12px}
+        .add-form input, .add-form select{padding:10px;border:1px solid var(--border);border-radius:8px;outline:none;font-size:13px}
+        .btn-add{background:var(--dark);color:#fff;border:none;padding:10px;border-radius:8px;font-weight:700;cursor:pointer}
+        
+        /* Goals & Monthly */
+        .goal-item{margin-bottom:1.2rem}
+        .progress-track{height:8px;background:var(--bg);border-radius:10px;margin:8px 0}
+        .progress-fill{height:100%;border-radius:10px;transition:width 0.8s ease}
+        .monthly-row{display:flex;align-items:center;padding:10px 0;border-bottom:1px solid var(--bg)}
+        
+        .empty-state{text-align:center;padding:40px;color:#B2BEC3}
+
+        @media(max-width:850px){
+            .kpi-grid, .section-grid{grid-template-columns:1fr}
+            .top-bar h1{font-size:20px}
+        }
+    </style>
+</head>
+<body>
+
+<div class="app">
+    <div class="top-bar">
+        <div>
+            <h1>💰 My Finance Hub</h1>
+            <p id="live-date" style="font-size:13px; color:#636E72"></p>
+        </div>
+        <div class="actions">
+            <button class="btn-export" onclick="exportToCSV()">📥 Export Data</button>
+        </div>
+    </div>
+
+    <div class="kpi-grid">
+        <div class="kpi">
+            <div class="kpi-label">Total Income</div>
+            <div class="kpi-value kv-income" id="kpi-income">0 EGP</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Total Expenses</div>
+            <div class="kpi-value kv-expense" id="kpi-expense">0 EGP</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Net Balance</div>
+            <div class="kpi-value kv-balance" id="kpi-balance">0 EGP</div>
+        </div>
+    </div>
+
+    <div class="section-grid">
+        <div class="card">
+            <div class="card-title">Recent Transactions 
+                <select id="month-filter" onchange="renderAll()" style="font-size:12px; padding:2px 8px; border-radius:5px">
+                    <option value="">All Time</option>
+                </select>
+            </div>
+            <div class="table-wrap">
+                <table class="txn">
+                    <thead><tr><th>Name</th><th>Category</th><th>Type</th><th style="text-align:right">Amount</th><th></th></tr></thead>
+                    <tbody id="txn-body"></tbody>
+                </table>
+            </div>
+
+            <div class="add-form">
+                <input id="f-name" placeholder="Item Name" style="grid-column: span 2">
+                <input id="f-amount" type="number" placeholder="Amount">
+                <select id="f-type" onchange="updateCats()">
+                    <option value="Expense">Expense</option>
+                    <option value="Income">Income</option>
+                </select>
+                <select id="f-cat"></select>
+                <input id="f-date" type="date">
+                <button class="btn-add" onclick="addTransaction()" style="grid-column: span 2">Save Transaction</button>
+            </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:1.5rem">
+            <div class="card">
+                <div class="card-title">Expense Mix</div>
+                <div style="height:200px"><canvas id="pie-chart"></canvas></div>
+            </div>
+            <div class="card">
+                <div class="card-title">Savings Progress</div>
+                <div id="goals-list"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Configuration
+const CATS_INCOME = ['Full-time Salary','Part-time Work','Investment','Other'];
+const CATS_EXPENSE = ['Transportation','Home Expenses','Internet','Savings','Gear Upgrade','Entertainment','Food'];
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const GOALS = [
+    {name:'Apartment Fund', cat:'Savings', target:50000, color:'#6C5CE7'},
+    {name:'Camera Gear', cat:'Gear Upgrade', target:15000, color:'#FDCB6E'}
+];
+
+// DATA PERSISTENCE (LocalStorage)
+let transactions = JSON.parse(localStorage.getItem('zayn_finance_data')) || [];
+let pieChart = null;
+
+function fmt(n){return n.toLocaleString('en-EG')+' EGP'}
+
+function updateCats(){
+    const type = document.getElementById('f-type').value;
+    const list = type === 'Income' ? CATS_INCOME : CATS_EXPENSE;
+    document.getElementById('f-cat').innerHTML = list.map(c=>`<option>${c}</option>`).join('');
+}
+
+function addTransaction(){
+    const name = document.getElementById('f-name').value;
+    const amt = parseFloat(document.getElementById('f-amount').value);
+    const date = document.getElementById('f-date').value;
+    const type = document.getElementById('f-type').value;
+    const cat = document.getElementById('f-cat').value;
+
+    if(!name || !amt || !date) return alert("Please fill all fields");
+
+    const monthName = MONTHS[new Date(date).getMonth()];
+    transactions.push({ id: Date.now(), name, amount: amt, date, month: monthName, type, cat });
+    
+    // Clear inputs
+    document.getElementById('f-name').value = '';
+    document.getElementById('f-amount').value = '';
+    
+    saveAndRender();
+}
+
+function deleteTxn(id){
+    transactions = transactions.filter(t => t.id !== id);
+    saveAndRender();
+}
+
+function saveAndRender(){
+    localStorage.setItem('zayn_finance_data', JSON.stringify(transactions));
+    renderAll();
+}
+
+function renderAll(){
+    const filter = document.getElementById('month-filter').value;
+    const filtered = filter ? transactions.filter(t => t.month === filter) : transactions;
+    const sorted = [...filtered].sort((a,b) => new Date(b.date) - new Date(a.date));
+
+    // KPIs
+    const inc = filtered.filter(t=>t.type==='Income').reduce((a,b)=>a+b.amount,0);
+    const exp = filtered.filter(t=>t.type==='Expense').reduce((a,b)=>a+b.amount,0);
+    document.getElementById('kpi-income').innerText = fmt(inc);
+    document.getElementById('kpi-expense').innerText = fmt(exp);
+    document.getElementById('kpi-balance').innerText = fmt(inc - exp);
+
+    // Table
+    const tbody = document.getElementById('txn-body');
+    if(sorted.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="empty-state">No transactions recorded yet.</td></tr>`;
+    } else {
+        tbody.innerHTML = sorted.map(t => `
+            <tr>
+                <td style="font-weight:600">${t.name}</td>
+                <td style="color:#636E72; font-size:12px">${t.cat}</td>
+                <td><span class="badge badge-${t.type.toLowerCase()}">${t.type}</span></td>
+                <td style="text-align:right; font-weight:700">${fmt(t.amount)}</td>
+                <td style="text-align:right"><button onclick="deleteTxn(${t.id})" style="border:none; background:none; cursor:pointer; color:#B2BEC3">×</button></td>
+            </tr>
+        `).join('');
+    }
+
+    renderCharts(filtered);
+    renderGoals();
+}
+
+function renderCharts(data){
+    const expenses = data.filter(t=>t.type==='Expense');
+    const chartData = {};
+    expenses.forEach(t => chartData[t.cat] = (chartData[t.cat] || 0) + t.amount);
+
+    if(pieChart) pieChart.destroy();
+    const ctx = document.getElementById('pie-chart').getContext('2d');
+    
+    if(expenses.length === 0) return;
+
+    pieChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: Object.keys(chartData),
+            datasets: [{
+                data: Object.values(chartData),
+                backgroundColor: ['#6C5CE7','#00B894','#FDCB6E','#D63031','#0984E3','#E84393','#2D3436']
+            }]
+        },
+        options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } } }
+    });
+}
+
+function renderGoals(){
+    const expenseData = transactions.filter(t=>t.type==='Expense');
+    document.getElementById('goals-list').innerHTML = GOALS.map(g => {
+        const saved = expenseData.filter(t=>t.cat === g.cat).reduce((a,b)=>a+b.amount,0);
+        const pct = Math.min(100, Math.round((saved/g.target)*100));
+        return `
+            <div class="goal-item">
+                <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:600">
+                    <span>${g.name}</span>
+                    <span>${pct}%</span>
+                </div>
+                <div class="progress-track"><div class="progress-fill" style="width:${pct}%; background:${g.color}"></div></div>
+            </div>
+        `;
+    }).join('');
+}
+
+function exportToCSV(){
+    if(transactions.length === 0) return alert("No data to export");
+    let csv = "Name,Amount,Date,Month,Type,Category\n";
+    transactions.forEach(t => {
+        csv += `${t.name},${t.amount},${t.date},${t.month},${t.type},${t.cat}\n`;
+    });
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.setAttribute('href', url);
+    a.setAttribute('download', 'my_finance_data.csv');
+    a.click();
+}
+
+// Init
+document.getElementById('live-date').innerText = new Date().toLocaleDateString('en-US', { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+document.getElementById('f-date').value = new Date().toISOString().split('T')[0];
+document.getElementById('month-filter').innerHTML += MONTHS.map(m=>`<option value="${m}">${m}</option>`).join('');
+updateCats();
+renderAll();
+</script>
+
+</body>
+</html>
